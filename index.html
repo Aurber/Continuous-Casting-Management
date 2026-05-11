@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:mso="urn:schemas-microsoft-com:office:office" xmlns:msdt="uuid:C2F41010-65B3-11d1-A29F-00AA00C14882">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>连铸机拉速异动看板及分析工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        :root { --mckinsey-navy: #FFFFFF; --mckinsey-dark: #F5F7FA; --mckinsey-card: #FFFFFF; --mckinsey-border: #E2E8F0; --mckinsey-blue: #0078D4; --mckinsey-teal: #00A3A1; --mckinsey-gold: #B8860B; --mckinsey-red: #C41E3A; --mckinsey-text: #1A2B3C; --mckinsey-muted: #5A6B7C; }
+        body { background: #F0F2F5; color: var(--mckinsey-text); font-family: 'Microsoft YaHei', 'Georgia', sans-serif; }
+        .card { background: var(--mckinsey-card); border: 1px solid var(--mckinsey-border); border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+        .stat-card { background: var(--mckinsey-card); border: 1px solid var(--mckinsey-border); box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+        .stat-value { font-size: 1.8rem; font-weight: 700; letter-spacing: -0.5px; }
+        .trend-up { color: var(--mckinsey-red); }
+        .trend-down { color: var(--mckinsey-teal); }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--mckinsey-border); font-size: 0.82rem; }
+        th { background: var(--mckinsey-dark); color: var(--mckinsey-muted); font-weight: 600; position: sticky; top: 0; z-index: 10; text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.5px; }
+        tr:hover { background: #F0F7FF; }
+        .filter-input { background: #FFFFFF; border: 1px solid var(--mckinsey-border); color: var(--mckinsey-text); border-radius: 4px; padding: 6px 12px; font-size: 0.82rem; }
+        .filter-input:focus { outline: none; border-color: var(--mckinsey-blue); }
+        select.filter-input { appearance: auto; }
+        .tab-btn { padding: 6px 14px; border-radius: 4px; cursor: pointer; transition: all 0.2s; font-size: 0.78rem; font-weight: 500; }
+        .tab-btn.active { background: var(--mckinsey-blue); color: white; }
+        .tab-btn:not(.active) { background: #E8EDF3; color: var(--mckinsey-muted); }
+        .tab-btn:hover:not(.active) { background: #D0D8E3; }
+        .loading { display: flex; align-items: center; justify-content: center; height: 200px; }
+        .spinner { border: 3px solid var(--mckinsey-border); border-top: 3px solid var(--mckinsey-blue); border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .chart-container { position: relative; height: 300px; }
+        .chart-container-tall { position: relative; height: 420px; }
+        .action-badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 0.72rem; font-weight: 500; }
+        .badge-red { background: #FDE8EC; color: #9B1B30; }
+        .badge-yellow { background: #FFF3D0; color: #7A5A00; }
+        .badge-green { background: #E0F7EF; color: #0A6B3D; }
+        .badge-blue { background: #E3F2FD; color: #0055A0; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #F5F7FA; }
+        ::-webkit-scrollbar-thumb { background: #C0C8D3; border-radius: 3px; }
+        .section-title { font-size: 1rem; font-weight: 600; color: #0A1628; display: flex; align-items: center; gap: 8px; letter-spacing: 0.2px; }
+        .section-title::before { content: ''; width: 3px; height: 18px; background: var(--mckinsey-blue); border-radius: 1px; }
+        .global-filter-bar { background: #FFFFFF; border: 1px solid var(--mckinsey-border); border-radius: 6px; padding: 10px 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+        .insight-card { background: var(--mckinsey-dark); border-left: 3px solid var(--mckinsey-blue); padding: 12px 16px; border-radius: 0 6px 6px 0; margin-bottom: 10px; }
+        .insight-title { font-size: 0.82rem; font-weight: 600; color: var(--mckinsey-blue); margin-bottom: 4px; }
+        .insight-text { font-size: 0.78rem; color: var(--mckinsey-muted); line-height: 1.5; }
+        .data-mgmt-bar { background: #FFFFFF; border: 1px solid var(--mckinsey-border); border-radius: 6px; padding: 10px 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+    </style>
+
+<!--[if gte mso 9]><xml>
+<mso:CustomDocumentProperties>
+<mso:SourceSystemTaxHTField msdt:dt="string">SPE|e1155322-03d8-4904-a51c-d7d7cbd8ca84</mso:SourceSystemTaxHTField>
+<mso:TaxCatchAll msdt:dt="string">2;#External;#1;#SPE</mso:TaxCatchAll>
+<mso:DataSourceTaxHTField msdt:dt="string">External|eafa1bbf-f3a4-4780-bb10-622e35da404b</mso:DataSourceTaxHTField>
+<mso:_dlc_DocId msdt:dt="string">35RHHAUYXVAD-1465244708-4471</mso:_dlc_DocId>
+<mso:_dlc_DocIdItemGuid msdt:dt="string">c9fd56a5-739c-4b7f-952f-a491d4ce76fa</mso:_dlc_DocIdItemGuid>
+<mso:_dlc_DocIdUrl msdt:dt="string">https://mckinsey.sharepoint.com/sites/spe-ext-74ivo016mfbm/_layouts/15/DocIdRedir.aspx?ID=35RHHAUYXVAD-1465244708-4471, 35RHHAUYXVAD-1465244708-4471</mso:_dlc_DocIdUrl>
+</mso:CustomDocumentProperties>
+</xml><![endif]-->
+</head>
+<body class="min-h-screen p-4">
+    <div id="loading-screen" class="loading" style="height:100vh;">
+        <div class="text-center">
+            <div class="spinner mx-auto mb-4"></div>
+            <p style="color:#5A6B7C">正在加载数据...</p>
+        </div>
+    </div>
+
+    <div id="dashboard" class="hidden max-w-[1600px] mx-auto">
+        <div class="flex items-center justify-between mb-3">
+            <div>
+                <h1 class="text-xl font-bold text-gray-800 tracking-tight">连铸机拉速异动看板</h1>
+                <p style="color:#5A6B7C" class="text-xs mt-1">Continuous Casting Speed Anomaly Analysis</p>
+            </div>
+            <div class="text-right text-xs" style="color:#5A6B7C">
+                <p>数据范围: <span id="date-range" style="color:#0078D4"></span></p>
+                <p>数据记录: <span id="data-record-count" style="color:#0078D4"></span></p>
+            </div>
+        </div>
+
+        <div class="data-mgmt-bar flex flex-wrap items-center gap-3 mb-4">
+            <span class="text-xs font-semibold" style="color:#5A6B7C">数据管理:</span>
+            <input type="file" id="upload-file" accept=".xlsx,.xls" class="text-xs" style="color:#5A6B7C" onchange="handleNewUpload(event)">
+            <button onclick="clearSavedData()" class="text-xs px-3 py-1 rounded" style="background:var(--mckinsey-border);color:var(--mckinsey-muted)">清除缓存</button>
+            <span id="storage-info" class="text-xs" style="color:#5A6B7C"></span>
+        </div>
+
+        <div class="global-filter-bar flex flex-wrap items-center gap-3 mb-4">
+            <span class="text-xs font-semibold" style="color:#5A6B7C">时间段:</span>
+            <input type="date" id="global-start" class="filter-input text-xs">
+            <span style="color:var(--mckinsey-border)">~</span>
+            <input type="date" id="global-end" class="filter-input text-xs">
+            <div class="flex gap-1">
+                <button onclick="setQuickRange(7)" class="tab-btn">7天</button>
+                <button onclick="setQuickRange(30)" class="tab-btn">30天</button>
+                <button onclick="setQuickRange(90)" class="tab-btn">90天</button>
+                <button onclick="setQuickRange(0)" class="tab-btn active">全部</button>
+            </div>
+            <button onclick="applyGlobalFilter()" class="text-xs px-3 py-1 rounded text-gray-800" style="background:var(--mckinsey-blue)">应用</button>
+            <span id="global-filter-info" class="text-xs" style="color:#5A6B7C"></span>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
+            <div class="stat-card rounded-lg p-3">
+                <p class="text-xs mb-1" style="color:#5A6B7C">总炉次</p>
+                <p class="stat-value text-gray-800" id="total-heats">-</p>
+            </div>
+            <div class="stat-card rounded-lg p-3">
+                <p class="text-xs mb-1" style="color:#5A6B7C">异动炉次</p>
+                <p class="stat-value" style="color:#C41E3A" id="anomaly-heats">-</p>
+            </div>
+            <div class="stat-card rounded-lg p-3">
+                <p class="text-xs mb-1" style="color:#5A6B7C">异动率</p>
+                <p class="stat-value" style="color:var(--mckinsey-gold)" id="anomaly-rate">-</p>
+            </div>
+            <div class="stat-card rounded-lg p-3">
+                <p class="text-xs mb-1" style="color:#5A6B7C">平均拉速 (m/min)</p>
+                <p class="stat-value" style="color:#00A3A1" id="avg-speed">-</p>
+            </div>
+            <div class="stat-card rounded-lg p-3">
+                <p class="text-xs mb-1" style="color:#5A6B7C">本月 vs 上月</p>
+                <p class="stat-value" id="trend-indicator">-</p>
+            </div>
+        </div>
+
+        <div class="card p-4 mb-4">
+            <div class="flex items-center justify-between mb-3">
+                <div class="section-title">拉速SPC控制图 (按钢种动态控制限)</div>
+                <div class="flex gap-1">
+                    <button onclick="setSpcRange(7)" class="tab-btn active" id="spc-7d">7天</button>
+                    <button onclick="setSpcRange(14)" class="tab-btn" id="spc-14d">14天</button>
+                    <button onclick="setSpcRange(30)" class="tab-btn" id="spc-30d">30天</button>
+                </div>
+            </div>
+            <div class="chart-container-tall"><canvas id="spc-chart"></canvas></div>
+            <div id="spc-legend" class="flex flex-wrap gap-3 mt-2 text-xs" style="color:#5A6B7C"></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+            <div class="card p-4">
+                <div class="section-title mb-3">异动原因帕累托分析</div>
+                <div class="chart-container-tall"><canvas id="pareto-chart"></canvas></div>
+            </div>
+            <div class="card p-4">
+                <div class="section-title mb-3">分析总结及改善方向</div>
+                <div id="insight-panel" class="overflow-auto" style="max-height:420px;"></div>
+            </div>
+        </div>
+
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+            <div class="card p-4">
+                <div class="section-title mb-3">钢种-拉速对标</div>
+                <div class="chart-container-tall"><canvas id="grade-chart"></canvas></div>
+            </div>
+            <div class="card p-4">
+                <div class="section-title mb-3">每日达标率</div>
+                <p class="text-xs mb-2" style="color:#5A6B7C">达标率 = 当日无降速原因记录的炉次 / 当日总炉次</p>
+                <div class="chart-container"><canvas id="trend-chart"></canvas></div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+            <div class="card p-4">
+                <div class="section-title mb-3">班组对比</div>
+                <div class="flex gap-1 mb-2">
+                    <button class="tab-btn active" onclick="toggleShiftChart('team')">班组</button>
+                    <button class="tab-btn" onclick="toggleShiftChart('time')">时段</button>
+                </div>
+                <div class="chart-container"><canvas id="shift-chart"></canvas></div>
+            </div>
+            <div class="card p-4">
+                <div class="section-title mb-3">异动因子重要度</div>
+                <p class="text-xs mb-2" style="color:#5A6B7C">各因子与异动发生的关联强度 (信息增益)</p>
+                <div class="chart-container"><canvas id="factor-chart"></canvas></div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+            <div class="card p-4">
+                <div class="section-title mb-3">温度分布对比</div>
+                <p class="text-xs mb-2" style="color:#5A6B7C">正常炉次 vs 异动炉次的中包温度分布</p>
+                <div class="chart-container"><canvas id="temp-dist-chart"></canvas></div>
+            </div>
+            <div class="card p-4">
+                <div class="section-title mb-3">炉间等待时间分析</div>
+                <p class="text-xs mb-2" style="color:#5A6B7C">相邻炉次间隔时间与异动的关系</p>
+                <div class="chart-container"><canvas id="wait-chart"></canvas></div>
+            </div>
+        </div>
+
+        <div class="card p-4 mb-4">
+            <div class="section-title mb-3">异动明细</div>
+            <div class="flex flex-wrap gap-2 mb-3">
+                <select id="filter-shift" class="filter-input text-xs"><option value="">全部班次</option><option value="甲">甲班</option><option value="乙">乙班</option><option value="丙">丙班</option><option value="丁">丁班</option></select>
+                <select id="filter-category" class="filter-input text-xs"><option value="">全部原因</option><option value="1.温度异常传导">1.温度异常传导</option><option value="2.供钢节奏紊乱">2.供钢节奏紊乱</option><option value="3.精炼波动传导">3.精炼波动传导</option><option value="4.班组绩效差异">4.班组绩效差异</option><option value="5.设备故障">5.设备故障</option><option value="6.正常降速">6.正常降速</option><option value="其他">其他</option></select>
+                <button onclick="applyTableFilters()" class="text-xs px-3 py-1 rounded text-gray-800" style="background:var(--mckinsey-blue)">筛选</button>
+                <button onclick="resetTableFilters()" class="text-xs px-3 py-1 rounded" style="background:var(--mckinsey-border);color:var(--mckinsey-muted)">重置</button>
+                <span id="filter-count" class="text-xs self-center" style="color:#5A6B7C"></span>
+            </div>
+            <div class="overflow-auto max-h-[380px]">
+                <table><thead><tr>
+                    <th class="cursor-pointer" onclick="sortTable(0)">日期</th>
+                    <th class="cursor-pointer" onclick="sortTable(1)">班次</th>
+                    <th class="cursor-pointer" onclick="sortTable(2)">浇次号</th>
+                    <th class="cursor-pointer" onclick="sortTable(3)">炉序</th>
+                    <th class="cursor-pointer" onclick="sortTable(4)">钢种</th>
+                    <th class="cursor-pointer" onclick="sortTable(5)">拉速</th>
+                    <th class="cursor-pointer" onclick="sortTable(6)">平均温度</th>
+                    <th>降速原因</th><th>分类</th>
+                </tr></thead><tbody id="anomaly-tbody"></tbody></table>
+            </div>
+        </div>
+
+        <div class="card p-4 mb-4">
+            <div class="section-title mb-3">改善举措跟踪</div>
+            <div class="overflow-auto">
+                <table><thead><tr><th>原因分类</th><th>次数</th><th>占比</th><th>典型原因</th><th>建议举措</th><th>状态</th></tr></thead><tbody id="actions-tbody"></tbody></table>
+            </div>
+        </div>
+    </div>
+
+<script>
+var allData = [], filteredData = [], anomalyData = [], filteredAnomalyData = [];
+var sortCol = -1, sortAsc = true, spcDays = 7;
+var STORAGE_KEY = 'casting_speed_dashboard_data';
+
+var categoryColors = { '1.温度异常传导': '#D04A4A', '2.供钢节奏紊乱': '#C49A3C', '3.精炼波动传导': '#0078D4', '4.班组绩效差异': '#7B61C2', '5.设备故障': '#00A3A1', '6.正常降速': '#8BA0B8', '其他': '#5A7A96' };
+var gradeColors = ['#0078D4','#00A3A1','#C49A3C','#7B61C2','#D04A4A','#2E8B57','#CD853F','#4682B4','#8B4513','#6A5ACD','#20B2AA','#B8860B','#4169E1'];
+
+function categorizeReason(reason) {
+    if (!reason || reason.trim() === '') return null;
+    var r = reason.trim();
+    if (/温度高|温度低|中包温度|涨速/.test(r)) return '1.温度异常传导';
+    if (/节奏紧|到站晚|天车紧|上台晚|等钢水|没包|追不上|钢水节奏|上钢水/.test(r)) return '2.供钢节奏紊乱';
+    if (/精炼|成分|电极|划电极/.test(r)) return '3.精炼波动传导';
+    if (/换水口|故障|坏|失灵|螺丝|漏水|液压|割嘴/.test(r)) return '5.设备故障';
+    if (/正常降速|倒包前|最后一炉|最后1炉|倒包第一炉/.test(r)) return '6.正常降速';
+    return '其他';
+}
+
+function parseDate(dateStr) {
+    if (!dateStr || dateStr.trim() === '') return null;
+    var s = dateStr.trim();
+    var match = s.match(/^(\d{2,3})\.(\d{1,2})\.(\d{1,2})$/);
+    if (match) { var y = parseInt(match[1]); if (y > 99) y = Math.floor(y/10); return new Date(2000+y, parseInt(match[2])-1, parseInt(match[3])); }
+    var m2 = s.match(/^(\d{3})\.(\d{1,2})$/);
+    if (m2) { return new Date(2000+parseInt(m2[1].substring(0,2)), parseInt(m2[1].substring(2))-1, parseInt(m2[2])); }
+    return null;
+}
+
+function fmtDate(d) { if (!d) return ''; return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function parseDateDisplay(ds) { return fmtDate(parseDate(ds)) || ds || ''; }
+
+function saveToStorage() {
+    try {
+        var minimal = allData.map(function(d) { return [d.date,d.shift,d.castNo,d.heatSeq,d.heatNo,d.steelGrade,d.speed,d.tundishMaxTemp,d.avgTemp,d.baoKuang,d.reason,d.casterCount]; });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(minimal));
+        localStorage.setItem(STORAGE_KEY + '_time', new Date().toISOString());
+        updateStorageInfo();
+    } catch(e) { console.log('Storage save failed:', e); }
+}
+
+function loadFromStorage() {
+    try {
+        var raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        var minimal = JSON.parse(raw);
+        allData = minimal.map(function(r) {
+            return { date: r[0], parsedDate: parseDate(r[0]), shift: r[1], castNo: r[2], heatSeq: r[3], heatNo: r[4], steelGrade: r[5], speed: r[6], tundishMaxTemp: r[7], avgTemp: r[8], baoKuang: r[9], reason: r[10], category: categorizeReason(r[10]), casterCount: r[11] };
+        });
+        return allData.length > 0;
+    } catch(e) { return false; }
+}
+
+function updateStorageInfo() {
+    var el = document.getElementById('storage-info');
+    var time = localStorage.getItem(STORAGE_KEY + '_time');
+    if (time) { el.textContent = '缓存: ' + allData.length + ' 条, 保存于 ' + new Date(time).toLocaleString('zh-CN'); }
+    else { el.textContent = '无缓存数据'; }
+}
+
+function clearSavedData() {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(STORAGE_KEY + '_time');
+    updateStorageInfo();
+}
+
+function handleNewUpload(event) {
+    var file = event.target.files[0]; if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            var newData = parseExcel(e.target.result);
+            if (newData.length === 0) { alert('No data parsed'); return; }
+            var existingKeys = {};
+            allData.forEach(function(d) { existingKeys[d.date+'|'+d.shift+'|'+d.castNo+'|'+d.heatSeq] = true; });
+            var added = 0;
+            newData.forEach(function(d) {
+                var key = d.date+'|'+d.shift+'|'+d.castNo+'|'+d.heatSeq;
+                if (!existingKeys[key]) { allData.push(d); existingKeys[key] = true; added++; }
+            });
+            if (added === 0 && newData.length > 0) { allData = newData; added = newData.length; }
+            saveToStorage();
+            renderDashboard();
+            alert('已更新 ' + added + ' 条新记录, 共 ' + allData.length + ' 条');
+        } catch(err) { alert('Parse error: ' + err.message); }
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+function getDataDateRange() {
+    var dates = allData.filter(function(d){return d.parsedDate;}).map(function(d){return d.parsedDate.getTime();});
+    if (dates.length===0) return {min:null,max:null};
+    return {min:new Date(Math.min.apply(null,dates)),max:new Date(Math.max.apply(null,dates))};
+}
+
+function setQuickRange(days) {
+    document.querySelectorAll('.global-filter-bar .tab-btn').forEach(function(b){b.classList.remove('active');});
+    event.target.classList.add('active');
+    if (days===0) { document.getElementById('global-start').value=''; document.getElementById('global-end').value=''; }
+    else { var r=getDataDateRange(); if(!r.max) return; document.getElementById('global-start').value=fmtDate(new Date(r.max.getTime()-(days-1)*86400000)); document.getElementById('global-end').value=fmtDate(r.max); }
+    applyGlobalFilter();
+}
+
+function applyGlobalFilter() {
+    var s=document.getElementById('global-start').value, e=document.getElementById('global-end').value;
+    var sd=s?new Date(s):null, ed=e?new Date(e+'T23:59:59'):null;
+    filteredData = (!sd&&!ed) ? allData.slice() : allData.filter(function(d){ if(!d.parsedDate) return false; if(sd&&d.parsedDate<sd) return false; if(ed&&d.parsedDate>ed) return false; return true; });
+    anomalyData = filteredData.filter(function(d){return d.reason&&d.reason.trim()!=='';});
+    filteredAnomalyData = anomalyData.slice();
+    document.getElementById('global-filter-info').textContent = filteredData.length + ' 条 (异动 ' + anomalyData.length + ')';
+    renderAllCharts();
+}
+
+function renderAllCharts() { try{ renderOverview(); renderSpcChart(); renderParetoChart(); renderInsightPanel(); renderGradeChart(); renderTrendChart(); renderShiftChart('team'); renderFactorChart(); renderTempDistChart(); renderWaitChart(); renderAnomalyTable(); renderActionsTable(); }catch(e){console.error('Chart render error:',e);} }
+
+function renderDashboard() {
+    filteredData=allData.slice(); anomalyData=allData.filter(function(d){return d.reason&&d.reason.trim()!=='';});
+    filteredAnomalyData=anomalyData.slice();
+    var r=getDataDateRange();
+    if(r.min&&r.max){ document.getElementById('date-range').textContent=fmtDate(r.min)+' ~ '+fmtDate(r.max); document.getElementById('global-start').value=fmtDate(r.min); document.getElementById('global-end').value=fmtDate(r.max); }
+    document.getElementById('data-record-count').textContent=allData.length+' 条';
+    document.getElementById('global-filter-info').textContent=filteredData.length+' 条 (异动 '+anomalyData.length+')';
+    updateStorageInfo();
+    renderAllCharts();
+    document.getElementById('loading-screen').classList.add('hidden');
+    document.getElementById('dashboard').classList.remove('hidden');
+}
+
+function renderOverview() {
+    var total=filteredData.length, anom=anomalyData.length;
+    var rate=total>0?((anom/total)*100).toFixed(1):'0.0';
+    var speeds=filteredData.filter(function(d){return d.speed>0;}).map(function(d){return d.speed;});
+    var avg=speeds.length>0?(speeds.reduce(function(a,b){return a+b;},0)/speeds.length).toFixed(2):'-';
+    document.getElementById('total-heats').textContent=total.toLocaleString();
+    document.getElementById('anomaly-heats').textContent=anom.toLocaleString();
+    document.getElementById('anomaly-rate').textContent=rate+'%';
+    document.getElementById('avg-speed').textContent=avg;
+    var dl=filteredData.filter(function(d){return d.parsedDate;});
+    if(dl.length>0){
+        var mx=new Date(Math.max.apply(null,dl.map(function(d){return d.parsedDate.getTime();}))); var tm=mx.getMonth(),ty=mx.getFullYear();
+        var lm=tm===0?11:tm-1, ly=tm===0?ty-1:ty;
+        var tmd=allData.filter(function(d){return d.parsedDate&&d.parsedDate.getMonth()===tm&&d.parsedDate.getFullYear()===ty;});
+        var lmd=allData.filter(function(d){return d.parsedDate&&d.parsedDate.getMonth()===lm&&d.parsedDate.getFullYear()===ly;});
+        var tr2=tmd.length>0?(tmd.filter(function(d){return d.reason&&d.reason.trim()!=='';}).length/tmd.length*100):0;
+        var lr=lmd.length>0?(lmd.filter(function(d){return d.reason&&d.reason.trim()!=='';}).length/lmd.length*100):0;
+        var df=tr2-lr; var el=document.getElementById('trend-indicator');
+        if(df>0) el.innerHTML='<span class="trend-up">'+tr2.toFixed(1)+'% &#x2191;'+df.toFixed(1)+'%</span>';
+        else if(df<0) el.innerHTML='<span class="trend-down">'+tr2.toFixed(1)+'% &#x2193;'+Math.abs(df).toFixed(1)+'%</span>';
+        else el.innerHTML='<span style="color:#5A6B7C">'+tr2.toFixed(1)+'%</span>';
+    }
+}
+
+var spcChart;
+function setSpcRange(days){ spcDays=days; document.querySelectorAll('#spc-7d,#spc-14d,#spc-30d').forEach(function(b){b.classList.remove('active');}); document.getElementById('spc-'+days+'d').classList.add('active'); renderSpcChart(); }
+
+function renderSpcChart() {
+    if(spcChart) spcChart.destroy();
+    var datesInData=filteredData.filter(function(d){return d.parsedDate&&d.speed>0;});
+    if(datesInData.length===0) return;
+    var maxTime=Math.max.apply(null,datesInData.map(function(d){return d.parsedDate.getTime();}));
+    var cutoff=maxTime-(spcDays*86400000);
+    var spcData=datesInData.filter(function(d){return d.parsedDate.getTime()>cutoff;});
+    spcData.sort(function(a,b){return (a.parsedDate.getTime()*1000+parseInt(a.heatSeq||0))-(b.parsedDate.getTime()*1000+parseInt(b.heatSeq||0));});
+    if(spcData.length===0) return;
+
+    var gradeStats = {};
+    filteredData.forEach(function(d){ if(d.steelGrade&&d.speed>0){ if(!gradeStats[d.steelGrade]) gradeStats[d.steelGrade]={speeds:[]}; gradeStats[d.steelGrade].speeds.push(d.speed); } });
+    Object.keys(gradeStats).forEach(function(g){
+        var sp=gradeStats[g].speeds; var n=sp.length;
+        var mean=sp.reduce(function(a,b){return a+b;},0)/n;
+        var std=Math.sqrt(sp.reduce(function(a,b){return a+Math.pow(b-mean,2);},0)/n);
+        gradeStats[g].mean=mean; gradeStats[g].std=std; gradeStats[g].ucl=mean+3*std; gradeStats[g].lcl=mean-3*std;
+    });
+
+    var labels=spcData.map(function(d,i){return fmtDate(d.parsedDate).substring(5)+' #'+(d.heatSeq||i);});
+    var speedValues=spcData.map(function(d){return d.speed;});
+    var clValues=spcData.map(function(d){ var gs=gradeStats[d.steelGrade]; return gs?gs.mean:null; });
+    var uclValues=spcData.map(function(d){ var gs=gradeStats[d.steelGrade]; return gs?gs.ucl:null; });
+    var lclValues=spcData.map(function(d){ var gs=gradeStats[d.steelGrade]; return gs?gs.lcl:null; });
+
+    var pointColors=spcData.map(function(d){ if(d.reason&&d.reason.trim()!=='') return '#C41E3A'; var gs=gradeStats[d.steelGrade]; if(gs&&(d.speed>gs.ucl||d.speed<gs.lcl)) return '#C49A3C'; return '#0078D4'; });
+    var pointRadii=spcData.map(function(d){ if(d.reason&&d.reason.trim()!=='') return 5; var gs=gradeStats[d.steelGrade]; if(gs&&(d.speed>gs.ucl||d.speed<gs.lcl)) return 4; return 2; });
+
+    var uniqueGrades=[]; var gradeColorMap={};
+    spcData.forEach(function(d){ if(uniqueGrades.indexOf(d.steelGrade)===-1) uniqueGrades.push(d.steelGrade); });
+    uniqueGrades.forEach(function(g,i){ gradeColorMap[g]=gradeColors[i%gradeColors.length]; });
+
+    var bgSegments=[]; var currentGrade=spcData[0].steelGrade; var segStart=0;
+    for(var i=1;i<=spcData.length;i++){
+        if(i===spcData.length||spcData[i].steelGrade!==currentGrade){
+            bgSegments.push({grade:currentGrade,start:segStart,end:i-1,color:gradeColorMap[currentGrade]});
+            if(i<spcData.length){currentGrade=spcData[i].steelGrade;segStart=i;}
+        }
+    }
+
+    var annotations={};
+    bgSegments.forEach(function(seg,idx){
+        annotations['bg'+idx]={type:'box',xMin:seg.start-0.5,xMax:seg.end+0.5,backgroundColor:seg.color+'18',borderWidth:0,label:{display:seg.end-seg.start>3,content:seg.grade,position:{x:'center',y:'start'},color:seg.color,font:{size:9,weight:'bold'}}};
+    });
+
+    var ctx=document.getElementById('spc-chart').getContext('2d');
+    spcChart=new Chart(ctx,{
+        type:'line',
+        data:{labels:labels,datasets:[
+            {label:'拉速',data:speedValues,borderColor:'#0078D480',backgroundColor:'transparent',borderWidth:1.5,pointBackgroundColor:pointColors,pointBorderColor:pointColors,pointRadius:pointRadii,pointHoverRadius:7,tension:0,order:1},
+            {label:'CL(钢种均值)',data:clValues,borderColor:'#00A3A1',borderWidth:1.5,borderDash:[5,3],pointRadius:0,tension:0,order:2},
+            {label:'UCL(+3sigma)',data:uclValues,borderColor:'#D04A4A80',borderWidth:1,borderDash:[3,3],pointRadius:0,tension:0,order:3},
+            {label:'LCL(-3sigma)',data:lclValues,borderColor:'#D04A4A80',borderWidth:1,borderDash:[3,3],pointRadius:0,tension:0,order:3}
+        ]},
+        options:{
+            responsive:true,maintainAspectRatio:false,
+            interaction:{mode:'nearest',intersect:false},
+            plugins:{
+                legend:{labels:{color:'#5A6B7C',font:{size:10}}},
+                annotation:{annotations:annotations},
+                tooltip:{callbacks:{
+                    title:function(items){return labels[items[0].dataIndex];},
+                    label:function(ctx2){
+                        if(ctx2.datasetIndex!==0) return ctx2.dataset.label+': '+Number(ctx2.raw).toFixed(3);
+                        var d=spcData[ctx2.dataIndex];
+                        var lines=['拉速: '+d.speed+' m/min','钢种: '+d.steelGrade,'班次: '+d.shift];
+                        var gs=gradeStats[d.steelGrade];
+                        if(gs) lines.push('CL='+gs.mean.toFixed(3)+' UCL='+gs.ucl.toFixed(3)+' LCL='+gs.lcl.toFixed(3));
+                        if(d.avgTemp>0) lines.push('温度: '+d.avgTemp.toFixed(0)+'C');
+                        if(d.reason) lines.push('原因: '+d.reason);
+                        return lines;
+                    }
+                }}
+            },
+            scales:{
+                x:{ticks:{color:'#5A6B7C',font:{size:8},maxRotation:45,autoSkip:true,maxTicksLimit:35},grid:{color:'#E2E8F060'}},
+                y:{title:{display:true,text:'m/min',color:'#5A6B7C'},ticks:{color:'#5A6B7C'},grid:{color:'#E2E8F0'}}
+            }
+        }
+    });
+
+    var legendHtml='';
+    uniqueGrades.forEach(function(g){ legendHtml+='<span><span style="display:inline-block;width:10px;height:10px;background:'+gradeColorMap[g]+'30;border:1px solid '+gradeColorMap[g]+';margin-right:3px"></span>'+g+'</span>'; });
+    legendHtml+='<span style="margin-left:12px"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#D04A4A;margin-right:3px"></span>有降速原因</span>';
+    legendHtml+='<span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#C49A3C;margin-right:3px"></span>超控制限</span>';
+    legendHtml+='<span>| 数据点: '+spcData.length+'</span>';
+    document.getElementById('spc-legend').innerHTML=legendHtml;
+}
+
+var paretoChart;
+function renderParetoChart() {
+    if(paretoChart) paretoChart.destroy();
+    var rc={}; anomalyData.forEach(function(d){var c=d.category||'其他';rc[c]=(rc[c]||0)+1;});
+    var sorted=Object.entries(rc).sort(function(a,b){return b[1]-a[1];});
+    var total=sorted.reduce(function(s,e){return s+e[1];},0);
+    if(total===0) return;
+    var labels=sorted.map(function(e){return e[0];}), values=sorted.map(function(e){return e[1];});
+    var cum=[],rs=0; values.forEach(function(v){rs+=v;cum.push((rs/total*100).toFixed(1));});
+    var colors=sorted.map(function(e){return categoryColors[e[0]]||'#5A7A96';});
+    var ctx=document.getElementById('pareto-chart').getContext('2d');
+    paretoChart=new Chart(ctx,{type:'bar',data:{labels:labels,datasets:[
+        {type:'bar',label:'次数',data:values,backgroundColor:colors.map(function(c){return c+'70';}),borderColor:colors,borderWidth:1,yAxisID:'y'},
+        {type:'line',label:'累计%',data:cum,borderColor:'#C49A3C',tension:0.3,yAxisID:'y1',pointRadius:3,pointBackgroundColor:'#C49A3C'}
+    ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#5A6B7C',font:{size:10}}},tooltip:{callbacks:{title:function(items){return sorted[items[0].dataIndex][0];},label:function(ctx2){if(ctx2.datasetIndex===0) return ctx2.raw+' 次 ('+(ctx2.raw/total*100).toFixed(1)+'%)'; return '累计: '+ctx2.raw+'%';}}},annotation:{annotations:{l80:{type:'line',yScaleID:'y1',yMin:80,yMax:80,borderColor:'#D04A4A50',borderWidth:1,borderDash:[4,4],label:{display:true,content:'80%',position:'end',color:'#D04A4A',font:{size:9}}}}}},scales:{x:{ticks:{color:'#5A6B7C',font:{size:8},maxRotation:45},grid:{color:'#E2E8F020'}},y:{position:'left',ticks:{color:'#5A6B7C'},grid:{color:'#E2E8F0'}},y1:{position:'right',min:0,max:100,ticks:{color:'#5A6B7C',callback:function(v){return v+'%';}},grid:{display:false}}}}});
+}
+
+function renderInsightPanel() {
+    var panel=document.getElementById('insight-panel'); panel.innerHTML='';
+    if(anomalyData.length===0){panel.innerHTML='<p class="tree-muted">\u65E0\u5F02\u52A8\u6570\u636E</p>';return;}
+    var total=anomalyData.length,catCounts={};
+    anomalyData.forEach(function(d){var c=d.category||'\u5176\u4ED6';catCounts[c]=(catCounts[c]||0)+1;});
+    var sorted=Object.entries(catCounts).sort(function(a,b){return b[1]-a[1];});
+    var topCats=sorted.slice(0,3);
+    var topStr=topCats.map(function(e){return e[0]+'('+e[1]+'\u6B21,'+(e[1]/total*100).toFixed(0)+'%)';}).join(', ');
+    var topPct=(topCats.reduce(function(s,e){return s+e[1];},0)/total*100).toFixed(0);
+    var insights=[
+        {title:'\u6838\u5FC3\u53D1\u73B0',text:'\u5171'+total+'\u6B21\u62C9\u901F\u5F02\u52A8\u3002\u524D\u4E09\u5927\u539F\u56E0: '+topStr+'\uFF0C\u5408\u8BA1\u5360\u6BD4'+topPct+'%\u3002'},
+        {title:'\u6539\u5584\u65B9\u5411',text:'1) \u6E29\u5EA6\u7BA1\u63A7: \u7CBE\u70BC\u51FA\u7AD9\u6E29\u5EA6\u9884\u6D4B\u6A21\u578B,\u51CF\u5C11\u4E2D\u5305\u6E29\u5EA6\u5F02\u5E38\u4F20\u5BFC; 2) \u4F9B\u94A2\u8282\u594F: \u4F18\u5316\u6392\u7A0B\u884D\u63A5\u4E0E\u5929\u8F66\u8C03\u5EA6,\u6D88\u9664\u7B49\u94A2\u6C34/\u5230\u7AD9\u665A; 3) \u7CBE\u70BC\u7A33\u5B9A: \u63D0\u5347\u6210\u5206\u4E00\u6B21\u547D\u4E2D\u7387,\u7F29\u77ED\u7CBE\u70BC\u5468\u671F\u6CE2\u52A8\u3002'},
+        {title:'\u7BA1\u7406\u5EFA\u8BAE',text:'\u5EFA\u7ACB\u73ED\u7EC4\u5BF9\u6807\u673A\u5236,\u5173\u6CE8\u4E01\u73ED/\u591C\u73ED\u5F02\u52A8\u7387\u504F\u9AD8\u95EE\u9898; \u63A8\u884CTPM\u9884\u9632\u7EF4\u62A4\u964D\u4F4E\u8BBE\u5907\u6545\u969C\u7387; \u4F18\u5316\u6362\u5305SOP\u7F29\u77ED\u6B63\u5E38\u964D\u901F\u65F6\u95F4\u3002'}
+    ];
+    insights.forEach(function(ins){
+        var div=document.createElement('div');div.className='insight-card';
+        div.innerHTML='<div class="insight-title">'+ins.title+'</div><div class="insight-text">'+ins.text+'</div>';
+        panel.appendChild(div);
+    });
+}
+
+
+var gradeChart;
+function renderGradeChart() {
+    if(gradeChart) gradeChart.destroy();
+    var gd={}; filteredData.forEach(function(d){if(!d.steelGrade||d.speed<=0) return; if(!gd[d.steelGrade]) gd[d.steelGrade]={speeds:[],ac:0,t:0}; gd[d.steelGrade].speeds.push(d.speed); gd[d.steelGrade].t++; if(d.reason&&d.reason.trim()!=='') gd[d.steelGrade].ac++;});
+    var grades=Object.keys(gd).filter(function(g){return gd[g].t>=10;}).sort(function(a,b){return gd[b].t-gd[a].t;}).slice(0,12);
+    if(grades.length===0) return;
+    var stats=grades.map(function(g){var sp=gd[g].speeds.slice().sort(function(a,b){return a-b;});var n=sp.length;return{q1:sp[Math.floor(n*0.25)],median:sp[Math.floor(n*0.5)],q3:sp[Math.floor(n*0.75)],mean:sp.reduce(function(a,b){return a+b;},0)/n,n:n,ar:(gd[g].ac/gd[g].t*100).toFixed(1)};});
+    var ctx=document.getElementById('grade-chart').getContext('2d');
+    gradeChart=new Chart(ctx,{type:'bar',data:{labels:grades,datasets:[
+        {label:'Q1-Q3',data:stats.map(function(s){return[s.q1,s.q3];}),backgroundColor:'#0078D440',borderColor:'#0078D4',borderWidth:1,yAxisID:'y'},
+        {type:'scatter',label:'中位数',data:grades.map(function(l,i){return{x:i,y:stats[i].median};}),backgroundColor:'#00A3A1',pointRadius:6,pointStyle:'line',yAxisID:'y'},
+        {type:'scatter',label:'平均值',data:grades.map(function(l,i){return{x:i,y:stats[i].mean};}),backgroundColor:'#C49A3C',pointRadius:5,pointStyle:'triangle',yAxisID:'y'},
+        {type:'line',label:'异动率%',data:stats.map(function(s){return parseFloat(s.ar);}),borderColor:'#D04A4A',tension:0.3,pointRadius:3,yAxisID:'y1'}
+    ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#5A6B7C',font:{size:10}}},tooltip:{callbacks:{afterTitle:function(items){var s=stats[items[0].dataIndex];return 'n='+s.n+' 异动率='+s.ar+'%';},label:function(ctx2){var s=stats[ctx2.dataIndex];if(ctx2.datasetIndex===0)return'Q1='+s.q1.toFixed(2)+' Q3='+s.q3.toFixed(2);if(ctx2.datasetIndex===1)return'中位数:'+s.median.toFixed(2);if(ctx2.datasetIndex===2)return'均值:'+s.mean.toFixed(3);return'异动率:'+s.ar+'%';}}}},scales:{x:{ticks:{color:'#5A6B7C',font:{size:9}},grid:{color:'#E2E8F020'}},y:{position:'left',title:{display:true,text:'m/min',color:'#5A6B7C'},ticks:{color:'#5A6B7C'},grid:{color:'#E2E8F0'}},y1:{position:'right',min:0,ticks:{color:'#5A6B7C',callback:function(v){return v+'%';}},grid:{display:false}}}}});
+}
+
+var trendChart;
+function renderTrendChart() {
+    var daily={}; filteredData.forEach(function(d){if(!d.parsedDate) return; var k=d.parsedDate.getFullYear()+'-'+String(d.parsedDate.getMonth()+1).padStart(2,'0')+'-'+String(d.parsedDate.getDate()).padStart(2,'0'); if(!daily[k]) daily[k]={t:0,ok:0}; daily[k].t++; if(!d.reason||d.reason.trim()==='') daily[k].ok++;});
+    var labels=Object.keys(daily).sort();
+    if(trendChart) trendChart.destroy();
+    var ctx=document.getElementById('trend-chart').getContext('2d');
+    var rates=labels.map(function(l){return daily[l].t>0?+(daily[l].ok/daily[l].t*100).toFixed(1):100;});
+    var avg=rates.length>0?(rates.reduce(function(a,b){return a+b;},0)/rates.length).toFixed(1):0;
+    trendChart=new Chart(ctx,{type:'line',data:{labels:labels,datasets:[{label:'\u8FBE\u6807\u7387%',data:rates,borderColor:'#0078D4',backgroundColor:'#0078D420',tension:0.3,fill:true,pointRadius:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#5A6B7C'}},annotation:{annotations:{avg:{type:'line',yScaleID:'y',yMin:avg,yMax:avg,borderColor:'#C49A3C',borderWidth:1,borderDash:[4,4],label:{display:true,content:'\u5747\u503C '+avg+'%',position:'start',color:'#C49A3C',font:{size:9}}}}}},scales:{x:{ticks:{color:'#5A6B7C',maxRotation:45,font:{size:8}},grid:{color:'#E2E8F0'}},y:{min:0,max:100,ticks:{color:'#5A6B7C',callback:function(v){return v+'%';}},grid:{color:'#E2E8F0'}}}}});
+}
+
+var shiftChart;
+function renderShiftChart(mode) {
+    if(shiftChart) shiftChart.destroy();
+    var ctx=document.getElementById('shift-chart').getContext('2d');
+    if(mode==='team'){
+        var t={'甲':0,'乙':0,'丙':0,'丁':0},tt={'甲':0,'乙':0,'丙':0,'丁':0};
+        filteredData.forEach(function(d){var k=d.shift?d.shift[0]:'';if(t.hasOwnProperty(k)){tt[k]++;if(d.reason&&d.reason.trim()!=='')t[k]++;}});
+        var l=Object.keys(t),v=l.map(function(k){return t[k];}),r=l.map(function(k){return tt[k]>0?(t[k]/tt[k]*100).toFixed(1):0;});
+        shiftChart=new Chart(ctx,{type:'bar',data:{labels:l.map(function(k){return k+'班';}),datasets:[{type:'bar',label:'次数',data:v,backgroundColor:['#0078D470','#00A3A170','#C49A3C70','#7B61C270'],borderColor:['#0078D4','#00A3A1','#C49A3C','#7B61C2'],borderWidth:1,yAxisID:'y'},{type:'line',label:'异动率%',data:r,borderColor:'#D04A4A',tension:0.3,yAxisID:'y1'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#5A6B7C'}}},scales:{x:{ticks:{color:'#5A6B7C'},grid:{color:'#E2E8F0'}},y:{position:'left',ticks:{color:'#5A6B7C'},grid:{color:'#E2E8F0'}},y1:{position:'right',ticks:{color:'#5A6B7C'},grid:{display:false}}}}});
+    } else {
+        var s={'夜':0,'早':0,'中':0},st={'夜':0,'早':0,'中':0};
+        filteredData.forEach(function(d){var k=d.shift&&d.shift.length>=2?d.shift[1]:'';if(k===' '&&d.shift.length>=3)k=d.shift[2];if(s.hasOwnProperty(k)){st[k]++;if(d.reason&&d.reason.trim()!=='')s[k]++;}});
+        var l2=Object.keys(s),v2=l2.map(function(k){return s[k];}),r2=l2.map(function(k){return st[k]>0?(s[k]/st[k]*100).toFixed(1):0;});
+        shiftChart=new Chart(ctx,{type:'bar',data:{labels:l2.map(function(k){return k+'班';}),datasets:[{type:'bar',label:'次数',data:v2,backgroundColor:['#4682B470','#C49A3C70','#D04A4A70'],borderColor:['#4682B4','#C49A3C','#D04A4A'],borderWidth:1,yAxisID:'y'},{type:'line',label:'异动率%',data:r2,borderColor:'#7B61C2',tension:0.3,yAxisID:'y1'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#5A6B7C'}}},scales:{x:{ticks:{color:'#5A6B7C'},grid:{color:'#E2E8F0'}},y:{position:'left',ticks:{color:'#5A6B7C'},grid:{color:'#E2E8F0'}},y1:{position:'right',ticks:{color:'#5A6B7C'},grid:{display:false}}}}});
+    }
+}
+function toggleShiftChart(mode){event.target.parentElement.querySelectorAll('.tab-btn').forEach(function(b){b.classList.remove('active');});event.target.classList.add('active');renderShiftChart(mode);}
+
+var factorChart;
+function renderFactorChart() {
+    if(factorChart) factorChart.destroy();
+    var ctx=document.getElementById('factor-chart').getContext('2d');
+    var factors=calcFactorImportance();
+    if(factors.length===0)return;
+    var labels=factors.map(function(f){return f.name;}),vals=factors.map(function(f){return f.score;});
+    var maxV=Math.max.apply(null,vals); if(maxV<=0)maxV=1;
+    var barColors=vals.map(function(v){return v/maxV>0.6?'#D04A4A':v/maxV>0.3?'#C49A3C':'#0078D4';});
+    factorChart=new Chart(ctx,{type:'bar',data:{labels:labels,datasets:[{label:'\u4FE1\u606F\u589E\u76CA',data:vals,backgroundColor:barColors.map(function(c){return c+'80';}),borderColor:barColors,borderWidth:1}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#5A6B7C'},grid:{color:'#E2E8F0'}},y:{ticks:{color:'#5A6B7C'},grid:{display:false}}}}});
+}
+function calcFactorImportance() {
+    var total=filteredData.length; if(total===0) return [];
+    var anom=filteredData.filter(function(d){return d.reason&&d.reason.trim()!=='';});
+    var anomRate=anom.length/total;
+    function entropy(p){if(p<=0||p>=1) return 0; return -(p*Math.log2(p)+(1-p)*Math.log2(1-p));}
+    var baseH=entropy(anomRate);
+    var results=[];
+    var splits=[
+        {name:'\u4E2D\u5305\u6E29\u5EA6',fn:function(d){if(!d.avgTemp||d.avgTemp<100)return null;return d.avgTemp>1560?'\u9AD8':d.avgTemp<1540?'\u4F4E':'\u6B63\u5E38';}},
+        {name:'\u73ED\u7EC4',fn:function(d){return d.shift?d.shift.charAt(0):null;}},
+        {name:'\u94A2\u79CD',fn:function(d){return d.steelGrade||null;}},
+        {name:'\u7089\u5E8F(\u9996\u7089)',fn:function(d){return d.heatSeq==='1'?'\u9996\u7089':'\u975E\u9996\u7089';}},
+        {name:'\u6D47\u6B21',fn:function(d){return d.castNo||null;}},
+        {name:'\u65F6\u6BB5(\u591C\u73ED)',fn:function(d){if(!d.shift)return null;return d.shift.indexOf('\u591C')>=0?'\u591C\u73ED':'\u65E5\u73ED';}}
+    ];
+    splits.forEach(function(sp){
+        var groups={};
+        filteredData.forEach(function(d){var k=sp.fn(d);if(k===null)return;if(!groups[k])groups[k]={t:0,a:0};groups[k].t++;if(d.reason&&d.reason.trim()!=='')groups[k].a++;});
+        var keys=Object.keys(groups),validN=keys.reduce(function(s,k){return s+groups[k].t;},0);
+        if(validN<10)return;
+        var condH=0;
+        keys.forEach(function(k){var g=groups[k];var w=g.t/validN;condH+=w*entropy(g.a/g.t);});
+        var ig=baseH-condH;
+        results.push({name:sp.name,score:+ig.toFixed(4)});
+    });
+    results.sort(function(a,b){return b.score-a.score;});
+    return results;
+}
+
+var tempDistChart;
+function renderTempDistChart() {
+    if(tempDistChart) tempDistChart.destroy();
+    var ctx=document.getElementById('temp-dist-chart').getContext('2d');
+    var normTemps=[],anomTemps=[];
+    filteredData.forEach(function(d){if(!d.avgTemp||d.avgTemp<100)return;if(d.reason&&d.reason.trim()!=='')anomTemps.push(d.avgTemp);else normTemps.push(d.avgTemp);});
+    var allT=normTemps.concat(anomTemps);
+    if(allT.length===0)return;
+    var mn=Math.min.apply(null,allT),mx=Math.max.apply(null,allT);
+    var binW=5,bins=[];
+    for(var b=Math.floor(mn/binW)*binW;b<=mx;b+=binW)bins.push(b);
+    function histogram(arr){var counts=new Array(bins.length-1).fill(0);arr.forEach(function(v){var idx=Math.min(Math.floor((v-bins[0])/binW),counts.length-1);if(idx>=0)counts[idx]++;});var t=arr.length||1;return counts.map(function(c){return+(c/t*100).toFixed(2);});}
+    var normH=histogram(normTemps),anomH=histogram(anomTemps);
+    var labels=bins.slice(0,-1).map(function(b){return b+'-'+(b+binW);});
+    tempDistChart=new Chart(ctx,{type:'line',data:{labels:labels,datasets:[{label:'\u6B63\u5E38 (n='+normTemps.length+')',data:normH,borderColor:'#0078D4',backgroundColor:'#0078D420',tension:0.4,fill:true,pointRadius:0},{label:'\u5F02\u52A8 (n='+anomTemps.length+')',data:anomH,borderColor:'#D04A4A',backgroundColor:'#D04A4A20',tension:0.4,fill:true,pointRadius:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#5A6B7C'}}},scales:{x:{title:{display:true,text:'\u6E29\u5EA6\u533A\u95F4(\u2103)',color:'#5A6B7C'},ticks:{color:'#5A6B7C',maxRotation:45,font:{size:8}},grid:{color:'#E2E8F020'}},y:{title:{display:true,text:'%',color:'#5A6B7C'},ticks:{color:'#5A6B7C'},grid:{color:'#E2E8F0'}}}}});
+}
+
+var waitChart;
+function renderWaitChart() {
+    if(waitChart) waitChart.destroy();
+    var ctx=document.getElementById('wait-chart').getContext('2d');
+    var sorted=filteredData.filter(function(d){return d.parsedDate;}).sort(function(a,b){return a.parsedDate-b.parsedDate;});
+    var normWaits=[],anomWaits=[];
+    for(var i=1;i<sorted.length;i++){
+        if(sorted[i].castNo===sorted[i-1].castNo){
+            var diff=(sorted[i].parsedDate-sorted[i-1].parsedDate)/(1000*60);
+            if(diff>0&&diff<300){
+                if(sorted[i].reason&&sorted[i].reason.trim()!=='')anomWaits.push(diff);else normWaits.push(diff);
+            }
+        }
+    }
+    if(normWaits.length===0&&anomWaits.length===0)return;
+    var allW=normWaits.concat(anomWaits);
+    var binW=10,maxW=Math.min(180,Math.max.apply(null,allW));
+    var bins=[];for(var b=0;b<=maxW;b+=binW)bins.push(b);
+    function histogram(arr){var counts=new Array(bins.length-1).fill(0);arr.forEach(function(v){var idx=Math.min(Math.floor(v/binW),counts.length-1);if(idx>=0)counts[idx]++;});var t=arr.length||1;return counts.map(function(c){return+(c/t*100).toFixed(2);});}
+    var normH=histogram(normWaits),anomH=histogram(anomWaits);
+    var labels=bins.slice(0,-1).map(function(b){return b+'-'+(b+binW)+'min';});
+    waitChart=new Chart(ctx,{type:'line',data:{labels:labels,datasets:[{label:'\u6B63\u5E38 (n='+normWaits.length+')',data:normH,borderColor:'#0078D4',backgroundColor:'#0078D420',tension:0.4,fill:true,pointRadius:0},{label:'\u5F02\u52A8 (n='+anomWaits.length+')',data:anomH,borderColor:'#D04A4A',backgroundColor:'#D04A4A20',tension:0.4,fill:true,pointRadius:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#5A6B7C'}}},scales:{x:{title:{display:true,text:'\u7089\u95F4\u95F4\u9694(\u5206\u949F)',color:'#5A6B7C'},ticks:{color:'#5A6B7C',font:{size:8}},grid:{color:'#E2E8F020'}},y:{title:{display:true,text:'%',color:'#5A6B7C'},ticks:{color:'#5A6B7C'},grid:{color:'#E2E8F0'}}}}});
+}
+
+function renderAnomalyTable() {
+    var tbody=document.getElementById('anomaly-tbody');tbody.innerHTML='';
+    var dd=filteredAnomalyData.slice(0,500);
+    dd.forEach(function(d){var tr=document.createElement('tr');var cc=categoryColors[d.category]||'#5A7A96';tr.innerHTML='<td>'+parseDateDisplay(d.date)+'</td><td>'+d.shift+'</td><td>'+d.castNo+'</td><td>'+d.heatSeq+'</td><td>'+d.steelGrade+'</td><td>'+(d.speed||'-')+'</td><td>'+(d.avgTemp>0?d.avgTemp.toFixed(0):'-')+'</td><td class="max-w-[180px] truncate" title="'+d.reason+'">'+d.reason+'</td><td><span class="action-badge" style="background:'+cc+'25;color:'+cc+'">'+(d.category||'-')+'</span></td>';tbody.appendChild(tr);});
+    document.getElementById('filter-count').textContent=dd.length+'/'+filteredAnomalyData.length+' 条';
+}
+function applyTableFilters(){var s=document.getElementById('filter-shift').value,c=document.getElementById('filter-category').value;filteredAnomalyData=anomalyData.filter(function(d){if(s&&(!d.shift||!d.shift.startsWith(s)))return false;if(c&&d.category!==c)return false;return true;});renderAnomalyTable();}
+function resetTableFilters(){document.getElementById('filter-shift').value='';document.getElementById('filter-category').value='';filteredAnomalyData=anomalyData.slice();renderAnomalyTable();}
+function sortTable(col){if(sortCol===col){sortAsc=!sortAsc;}else{sortCol=col;sortAsc=true;}var keys=['date','shift','castNo','heatSeq','steelGrade','speed','avgTemp'];var key=keys[col];filteredAnomalyData.sort(function(a,b){if(key==='speed'||key==='avgTemp')return sortAsc?(a[key]||0)-(b[key]||0):(b[key]||0)-(a[key]||0);if(key==='date'){var da=a.parsedDate?a.parsedDate.getTime():0,db=b.parsedDate?b.parsedDate.getTime():0;return sortAsc?da-db:db-da;}return sortAsc?(a[key]||'').localeCompare(b[key]||''):(b[key]||'').localeCompare(a[key]||'');});renderAnomalyTable();}
+
+function renderActionsTable() {
+    var counts={};anomalyData.forEach(function(d){var c=d.category||'其他';counts[c]=(counts[c]||0)+1;});
+    var total=anomalyData.length,sorted=Object.entries(counts).sort(function(a,b){return b[1]-a[1];});
+    var sug={'1.\u6E29\u5EA6\u5F02\u5E38\u4F20\u5BFC':{t:'\u4E2D\u5305\u6E29\u5EA6\u9AD8/\u4F4E,\u6DA8\u901F',a:'\u7CBE\u70BC\u51FA\u7AD9\u6E29\u5EA6\u7BA1\u63A7,\u6E29\u5EA6\u9884\u6D4B\u6A21\u578B',s:'\u8FDB\u884C\u4E2D'},'2.\u4F9B\u94A2\u8282\u594F\u7D0A\u4E71':{t:'\u8282\u594F\u7D27,\u5230\u7AD9\u665A,\u5929\u8F66\u7D27',a:'\u4F18\u5316\u6392\u7A0B\u884D\u63A5,\u5929\u8F66\u667A\u80FD\u8C03\u5EA6',s:'\u8FDB\u884C\u4E2D'},'3.\u7CBE\u70BC\u6CE2\u52A8\u4F20\u5BFC':{t:'\u6210\u5206\u5DEE,\u7535\u6781\u95EE\u9898',a:'\u6210\u5206\u4E00\u6B21\u547D\u4E2D\u7387,\u7CBE\u70BC\u5468\u671F\u4F18\u5316',s:'\u8FDB\u884C\u4E2D'},'4.\u73ED\u7EC4\u7EE9\u6548\u5DEE\u5F02':{t:'\u73ED\u7EC4\u95F4\u5F02\u52A8\u7387\u5DEE\u5F02',a:'\u6807\u51C6\u5316SOP,\u7EE9\u6548\u5BF9\u6807',s:'\u5F85\u542F\u52A8'},'5.\u8BBE\u5907\u6545\u969C':{t:'\u6362\u6C34\u53E3,\u8BBE\u5907\u5931\u7075',a:'TPM\u9884\u9632\u7EF4\u62A4,\u5907\u4EF6\u5B89\u5168\u5E93\u5B58',s:'\u5F85\u542F\u52A8'},'6.\u6B63\u5E38\u964D\u901F':{t:'\u5012\u5305\u524D\u6B63\u5E38\u964D\u901F',a:'\u4F18\u5316\u6362\u5305\u95F4\u9694SOP',s:'\u5DF2\u5B8C\u6210'},'其他':{t:'\u5176\u4ED6\u539F\u56E0',a:'\u5E94\u6025\u9884\u6848,\u64CD\u4F5C\u57F9\u8BAD',s:'\u5F85\u542F\u52A8'}};
+    var sb={'进行中':'badge-yellow','待启动':'badge-red','已完成':'badge-green'};
+    var tbody=document.getElementById('actions-tbody');tbody.innerHTML='';
+    sorted.forEach(function(item){var cat=item[0],cnt=item[1],pct=total>0?(cnt/total*100).toFixed(1):'0';var sg=sug[cat]||{t:'-',a:'待分析',s:'待启动'};var tr=document.createElement('tr');tr.innerHTML='<td><span class="action-badge" style="background:'+(categoryColors[cat]||'#5A7A96')+'25;color:'+(categoryColors[cat]||'#5A7A96')+'">'+cat+'</span></td><td class="font-bold">'+cnt+'</td><td>'+pct+'%</td><td class="text-xs" style="color:#5A6B7C">'+sg.t+'</td><td class="text-xs">'+sg.a+'</td><td><span class="action-badge '+(sb[sg.s]||'badge-blue')+'">'+sg.s+'</span></td>';tbody.appendChild(tr);});
+}
+
+function parseMarkdownTable(text) {
+    var lines=text.split('\n'),data=[],ld='',ls='',lc='';
+    for(var i=0;i<lines.length;i++){var line=lines[i].trim();if(!line.startsWith('|'))continue;if(line.indexOf('---')>=0)continue;if(line.indexOf('日期')>=0&&line.indexOf('班次')>=0)continue;var cells=line.split('|').map(function(c){return c.trim();});if(cells[0]==='')cells.shift();if(cells.length>0&&cells[cells.length-1]==='')cells.pop();if(cells.length<10)continue;var date=cells[0]||ld,shift=cells[1]||ls,castNo=cells[2]||lc;if(cells[0]&&cells[0].trim())ld=cells[0].trim();if(cells[1]&&cells[1].trim())ls=cells[1].trim();if(cells[2]&&cells[2].trim())lc=cells[2].trim();var speed=parseFloat(cells[7])||0,reason=cells.length>31?(cells[31]||''):'';if(!speed&&!cells[5]&&!cells[4])continue;data.push({date:date,parsedDate:parseDate(date),shift:shift,castNo:castNo,heatSeq:cells[3]||'',heatNo:cells[4]||'',steelGrade:cells[5]||'',speed:speed,tundishMaxTemp:parseFloat(cells[24])||0,avgTemp:parseFloat(cells[29])||0,baoKuang:cells.length>30?(cells[30]||''):'',reason:reason.trim(),category:categorizeReason(reason),casterCount:cells.length>32?(cells[32]||''):''});}
+    return data;
+}
+
+function parseExcel(arrayBuffer) {
+    var wb=XLSX.read(arrayBuffer,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];
+    var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''}),data=[],ld='',ls='',lc='',hi=0;
+    for(var i=0;i<Math.min(rows.length,10);i++){if(rows[i]&&rows[i].join&&rows[i].join(',').indexOf('\u62C9\u901F')>=0&&rows[i].join(',').indexOf('\u73ED\u6B21')>=0){hi=i;break;}}
+    var header=rows[hi]||[],cm={};
+    header.forEach(function(h,idx){var s=String(h).trim();if(s==='\u65E5\u671F')cm.date=idx;else if(s==='\u73ED\u6B21')cm.shift=idx;else if(s==='\u6D47\u6B21\u53F7')cm.castNo=idx;else if(s==='\u7089\u5E8F')cm.heatSeq=idx;else if(s==='\u7089\u53F7')cm.heatNo=idx;else if(s==='\u94A2\u79CD')cm.steelGrade=idx;else if(s==='\u62C9\u901F')cm.speed=idx;else if(s.indexOf('\u4E2D\u5305\u6700\u9AD8')>=0)cm.tundishMaxTemp=idx;else if(s.indexOf('\u5E73\u5747\u6E29\u5EA6')>=0)cm.avgTemp=idx;else if(s.indexOf('\u5305\u51B5')>=0)cm.baoKuang=idx;else if(s.indexOf('\u964D\u901F\u539F\u56E0')>=0)cm.reason=idx;else if(s.indexOf('\u5F00\u53F0\u6570')>=0)cm.casterCount=idx;});
+    if(cm.avgTemp===undefined){header.forEach(function(h,idx){if(String(h).trim().indexOf('30')>=0&&cm.avgTemp===undefined)cm.avgTemp=idx+1;});}
+    for(var i=hi+1;i<rows.length;i++){var row=rows[i];if(!row||row.length<5)continue;var dv=row[cm.date]!=null?String(row[cm.date]).trim():'',sv=row[cm.shift]!=null?String(row[cm.shift]).trim():'',cv=row[cm.castNo]!=null?String(row[cm.castNo]).trim():'';var hs=row[cm.heatSeq]!=null?String(row[cm.heatSeq]).trim():'',hn=row[cm.heatNo]!=null?String(row[cm.heatNo]).trim():'',sg=row[cm.steelGrade]!=null?String(row[cm.steelGrade]).trim():'';var sp=parseFloat(row[cm.speed])||0;var tmt=cm.tundishMaxTemp!==undefined?(parseFloat(row[cm.tundishMaxTemp])||0):0;var at=cm.avgTemp!==undefined?(parseFloat(row[cm.avgTemp])||0):0;var bk=cm.baoKuang!==undefined?String(row[cm.baoKuang]||'').trim():'';var re=cm.reason!==undefined?String(row[cm.reason]||'').trim():'';var cc=cm.casterCount!==undefined?String(row[cm.casterCount]||'').trim():'';if(dv)ld=dv;else dv=ld;if(sv)ls=sv;else sv=ls;if(cv)lc=cv;else cv=lc;if(!sp&&!sg&&!hn)continue;data.push({date:dv,parsedDate:parseDate(dv),shift:sv,castNo:cv,heatSeq:hs,heatNo:hn,steelGrade:sg,speed:sp,tundishMaxTemp:tmt,avgTemp:at,baoKuang:bk,reason:re,category:categorizeReason(re),casterCount:cc});}
+    return data;
+}
+
+function handleFileUpload(event) {
+    var file=event.target.files[0];if(!file) return;
+    var reader=new FileReader();
+    if(file.name.toLowerCase().endsWith('.xlsx')||file.name.toLowerCase().endsWith('.xls')){
+        reader.onload=function(e){try{allData=parseExcel(e.target.result);if(allData.length>0){saveToStorage();renderDashboard();}else alert('No data');}catch(err){alert('Error: '+err.message);}};
+        reader.readAsArrayBuffer(file);
+    } else {
+        reader.onload=function(e){allData=parseMarkdownTable(e.target.result);if(allData.length>0){saveToStorage();renderDashboard();}else alert('No data');};
+        reader.readAsText(file);
+    }
+}
+
+async function loadData() {
+    if(loadFromStorage()){renderDashboard();return;}
+    try{
+        var paths=['problems/casting-speed-anomaly-dashboard/research/input/拉速中包温度-xlsx.md','./problems/casting-speed-anomaly-dashboard/research/input/拉速中包温度-xlsx.md'];
+        var text=null;for(var i=0;i<paths.length;i++){try{var r=await fetch(paths[i]);if(r.ok){text=await r.text();break;}}catch(e){}}
+        if(!text) throw new Error('No data');
+        allData=parseMarkdownTable(text);if(allData.length===0) throw new Error('Empty');
+        saveToStorage();renderDashboard();
+    }catch(e){
+        document.getElementById('loading-screen').innerHTML='<div class="text-center"><p style="color:#C41E3A" class="text-lg mb-2">数据加载</p><p style="color:#5A6B7C" class="text-sm mb-4">请选择拉速台账 Excel 文件</p><div class="mt-2"><input type="file" accept=".xlsx,.xls,.md,.txt" class="text-sm" style="color:#5A6B7C" onchange="handleFileUpload(event)"></div></div>';
+    }
+}
+
+document.addEventListener('DOMContentLoaded',loadData);
+</script>
+</body>
+</html>
